@@ -11,12 +11,15 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from cobrancas.cobranca import Cobranca
 
-PORTA = 8000
+PORTA = 8000   # a tela abre em http://localhost:8000
 
 # ---- "banco de dados" na memoria (dados inventados) ----
+# "hoje" e a data SIMULADA (os botoes +1/+7/+30 dias mexem nela);
+# "cobrancas" e a lista de objetos Cobranca. Ao fechar o programa, tudo some.
 estado = {"hoje": date.today(), "cobrancas": []}
 
 
+# Cria 3 cobrancas de exemplo ao iniciar (uma longe, uma perto de vencer, uma ja vencida).
 def semente():
     hoje = estado["hoje"]
     for nome, valor, dias in [("Cliente Exemplo A", 300.00, 10),
@@ -25,11 +28,14 @@ def semente():
         estado["cobrancas"].append(Cobranca(nome, valor, hoje + timedelta(days=dias)))
 
 
+# Pede para CADA cobranca conferir a data de hoje. Quem decide se muda de estado e o estado dela.
 def atualizar_todas():
     for c in estado["cobrancas"]:
         c.atualizar(estado["hoje"])
 
 
+# Transforma uma Cobranca em um dicionario simples, para a pagina conseguir mostrar.
+# Repare: os dados (situacao, valor_a_pagar, lembrete) vem dos metodos das classes.
 def como_dict(i, c):
     hoje = estado["hoje"]
     return {
@@ -40,6 +46,7 @@ def como_dict(i, c):
     }
 
 
+# Monta o "retrato" atual de tudo, que a pagina pede para desenhar a tabela.
 def snapshot():
     atualizar_todas()
     return {"hoje": estado["hoje"].strftime("%d/%m/%Y"),
@@ -47,6 +54,8 @@ def snapshot():
 
 
 # ---- acoes (cada uma so chama os metodos das suas classes) ----
+# A tela NAO tem regra propria: cada botao chama um metodo da Cobranca.
+# Botao "Adicionar": valida o que foi digitado e cria uma Cobranca nova.
 def criar(dados):
     cliente = str(dados.get("cliente", "")).strip()
     if not cliente:
@@ -64,6 +73,7 @@ def criar(dados):
     estado["cobrancas"].append(Cobranca(cliente[:60], valor, venc))
 
 
+# Acha a cobranca pelo numero (id) que a pagina mandou; da erro se nao existir.
 def _pegar(dados):
     i = int(dados.get("id", -1))
     if not 0 <= i < len(estado["cobrancas"]):
@@ -71,14 +81,17 @@ def _pegar(dados):
     return estado["cobrancas"][i]
 
 
+# Botao "Pagar": so chama cobranca.pagar(). O estado decide se pode (e aplica a multa).
 def pagar(dados):
     _pegar(dados).pagar(estado["hoje"])
 
 
+# Botao "Cancelar": so chama cobranca.cancelar().
 def cancelar(dados):
     _pegar(dados).cancelar()
 
 
+# Botoes "+1 dia / +7 dias / +30 dias": avancam a data simulada.
 def avancar(dados):
     dias = int(dados.get("dias", 0))
     if not 0 < dias <= 365:
@@ -86,6 +99,7 @@ def avancar(dados):
     estado["hoje"] += timedelta(days=dias)
 
 
+# Liga cada endereco que a pagina chama a funcao certa acima.
 ACOES = {"/api/criar": criar, "/api/pagar": pagar, "/api/cancelar": cancelar, "/api/avancar": avancar}
 
 PAGINA = """<!doctype html>
@@ -162,6 +176,8 @@ carregar();
 </script></body></html>"""
 
 
+# Parte "servidor": recebe os pedidos do navegador e chama as funcoes acima.
+# (Nao e o foco do trabalho; o foco esta nas classes em cobrancas/.)
 class Handler(BaseHTTPRequestHandler):
     def _enviar(self, codigo, corpo, tipo="application/json; charset=utf-8"):
         dados = corpo.encode("utf-8") if isinstance(corpo, str) else corpo
